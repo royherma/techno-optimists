@@ -337,7 +337,19 @@ export async function runScout(env: Bindings, scheduledTime: number, mode: 'sche
           await cache.put(`scout:seen:${key}`, 'duplicate', { expirationTtl: 30 * 86400 })
           continue
         }
-        const coordinates = await locate(card)
+        let coordinates: { lat: number; lng: number }
+        try {
+          coordinates = await locate(card)
+        } catch (error) {
+          if (message(error) !== 'ambiguous_geocode') throw error
+          phase = 'storage'
+          stats.counts.approved--
+          report.rejected++; stats.counts.rejected++; recordReasons(stats, ['ambiguous_geocode'])
+          stats.articles.push({ url, outcome: 'rejected', reasons: ['ambiguous_geocode'] })
+          await cache.put(`scout:review:${key}`, JSON.stringify({ source_id: feed.id, source: { ...source, text: undefined }, draft: card, reasons: ['ambiguous_geocode'] }), { expirationTtl: 90 * 86400 })
+          await cache.put(`scout:seen:${key}`, 'rejected', { expirationTtl: 30 * 86400 })
+          continue
+        }
         const picture = await resolveScoutImage(media, ai, feed, slug, covers, card.image_subject, () => { budget.reserve(58); stats.counts.image_calls++ })
         stats.counts[picture.generated ? 'generated_used' : 'covers_used']++
         stats.counts.cover_failures += picture.failures.length
