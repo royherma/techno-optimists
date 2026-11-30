@@ -46,6 +46,7 @@ jobs:
         run: |
           rm -f package-lock.json
           npm install --no-audit --no-fund
+          npm install --prefix scripts/scout --no-audit --no-fund
 
       # Same command CONTRIBUTING.md asks contributors to run:
       # npm run typecheck && npm test. No Cloudflare account, no secrets,
