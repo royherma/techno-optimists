@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'astro/config'
 import react from '@astrojs/react'
 import sitemap from '@astrojs/sitemap'
@@ -15,7 +16,13 @@ import { SCHEMA_JSON } from './src/lib/schema.mjs'
 // Hashing the same exported string the layout renders is what keeps the two in
 // step - edit the schema and this follows on the next build. A pasted literal
 // would go stale silently.
-const SCHEMA_HASH = `sha256-${createHash('sha256').update(SCHEMA_JSON, 'utf8').digest('base64')}`
+const sha256 = (text) => `sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}`
+const SCHEMA_HASH = sha256(SCHEMA_JSON)
+// Same refusal applies to JSON-LD inside the checked-in article HTML; hash each tag's exact body.
+const ARTICLE_SCHEMA_HASHES = ['contribute', 'privacy', 'terms'].flatMap((name) =>
+  [...readFileSync(new URL(`./src/content/${name}.html`, import.meta.url), 'utf8')
+    .matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => sha256(m[1])),
+)
 
 // Tailwind v4 goes through the Vite plugin, NOT @astrojs/tailwind - that
 // integration has a peer-dep conflict on Astro 7 (creators-of-today GOTCHAS #5).
@@ -25,6 +32,9 @@ export default defineConfig({
   // the build is deployed to dev - a sitemap describes the public site, not
   // whichever mirror happens to serve it.
   site: 'https://technooptimists.org',
+  // Pages are served at the bare path (/c/<slug>); /c/<slug>/ is a 301. Without
+  // this the sitemap listed every thread with a trailing slash.
+  trailingSlash: 'never',
   integrations: [
     react(),
     // /404 is noindex (see Base.astro), so listing it here would contradict
@@ -32,7 +42,8 @@ export default defineConfig({
     // /v1 is Classic: a second rendering of the same Challenges, canonicalised
     // to its newspaper twin. Listing those URLs would advertise ~30 duplicates
     // of pages already in this file.
-    sitemap({ filter: (page) => !page.includes('/404') && !page.includes('/c/_shell') && !page.includes('/people') && !/\/v1(\/|$)/.test(new URL(page).pathname) }),
+    // /settings and /signin are noindex; /challenges is canonicalised to /.
+    sitemap({ filter: (page) => !page.includes('/404') && !page.includes('/c/_shell') && !page.includes('/people') && !/\/v1(\/|$)/.test(new URL(page).pathname) && !/^\/(settings|signin|challenges)\/?$/.test(new URL(page).pathname) }),
   ],
   // Static output: the Worker serves /api/*, the assets binding serves the rest.
   output: 'static',
@@ -63,7 +74,12 @@ export default defineConfig({
         "object-src 'none'",
       ],
       scriptDirective: {
-        hashes: [SCHEMA_HASH],
+        // Cloudflare injects its existing Web Analytics beacon at the edge,
+        // including a version suffix after beacon.min.js. Keep Astro's hashes
+        // and self-hosted islands; permit only this additional script host.
+        // Proxied collection uses same-origin /cdn-cgi/rum (connect-src 'self').
+        resources: ["'self'", 'https://static.cloudflareinsights.com'],
+        hashes: [SCHEMA_HASH, ...ARTICLE_SCHEMA_HASHES],
       },
       styleDirective: {
         // Tailwind is a real stylesheet ('self'); this adds the font CSS origin

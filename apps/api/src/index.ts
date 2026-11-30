@@ -24,8 +24,8 @@ import { MAX_BYTES, checkUpload, dimensionsOf, mediaKey, mediaUrl } from './medi
 import { slugify } from './slug'
 import {
   ACTION_KINDS, CHALLENGE_TYPES, EMPTY_ACTIONS, FEED_SORTS, HELP_KINDS, ROLES, STAGES,
-  prizeStatusOf, BriefingStatus, BriefingSeverity,
-  type ActionKind, type Challenge, type Media, type Update,
+  prizeStatusOf,
+  type ActionKind, type BriefingSeverity, type BriefingStatus, type Challenge, type Media, type Update,
 } from '../../../packages/types/index'
 
 type Env = {
@@ -80,6 +80,27 @@ type Env = {
 }
 
 const app = new Hono<{ Bindings: Env }>()
+
+/*
+ * One address per page: www is a 301 to the apex (Search Console listed both).
+ * Only GET/HEAD outside /api - a redirected POST would turn into a GET. Needs
+ * run_worker_first to cover every page path, or the assets layer answers www.
+ */
+app.use('*', async (c, next) => {
+  const url = new URL(c.req.url)
+  if (url.hostname.startsWith('www.') && (c.req.method === 'GET' || c.req.method === 'HEAD') && !url.pathname.startsWith('/api/')) {
+    url.hostname = url.hostname.slice(4)
+    return c.redirect(url.toString(), 301)
+  }
+  await next()
+})
+
+// /c/<slug>/ used to be in the sitemap and canonicals; hand back the bare path.
+app.get('/c/:slug/', (c) => {
+  const url = new URL(c.req.url)
+  url.pathname = `/c/${c.req.param('slug')}`
+  return c.redirect(url.toString(), 301)
+})
 
 // One line, one JSON object: Workers Logs and the tail consumer index the fields, so filter on source/path/ray.
 export const logError = (source: 'server' | 'browser', fields: Record<string, unknown>) =>
@@ -226,12 +247,15 @@ const feedQuery = z.object({
   tag: z.string().max(40).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(24),
   offset: z.coerce.number().int().min(0).default(0),
+  // What a client sends back from next_cursor; without it every page is page one.
+  cursor: z.coerce.number().int().min(0).optional(),
 })
 
 app.get('/api/challenges', async (c) => {
   const parsed = feedQuery.safeParse(Object.fromEntries(new URL(c.req.url).searchParams))
   if (!parsed.success) return c.json({ error: 'bad_query', detail: parsed.error.issues }, 400)
-  const { sort, type, tag, limit, offset } = parsed.data
+  const { sort, type, tag, limit } = parsed.data
+  const offset = parsed.data.cursor ?? parsed.data.offset
 
   const where: string[] = []
   const binds: unknown[] = []
@@ -1153,12 +1177,6 @@ app.get('/api/people/:handle', async (c) => {
   })
 })
 
-/**
- * Signs out. `{"everywhere":true}` revokes every session for the account, not
- * just this browser - the only move available to someone who thinks a device
- * was taken, and there is no other way to reach a 60-day cookie sitting on a
- * phone they no longer hold.
- */
 // ---------------------------------------------------------------------------
 // Donated inference. A reader connects their own AI account and spends their
 // own credits on a thread. See apps/api/src/ai-accounts.ts for the provider
@@ -1425,6 +1443,12 @@ app.get('/api/challenges/:slug/ai/runs', async (c) => {
   })
 })
 
+/**
+ * Signs out. `{"everywhere":true}` revokes every session for the account, not
+ * just this browser - the only move available to someone who thinks a device
+ * was taken, and there is no other way to reach a 60-day cookie sitting on a
+ * phone they no longer hold.
+ */
 app.post('/api/auth/signout', async (c) => {
   const token = readCookie(c.req.header('cookie'), SESSION_COOKIE)
   const everywhere = (await c.req.json().catch(() => null))?.everywhere === true
@@ -1731,6 +1755,9 @@ app.get('/v1/*', async (c) => {
 })
 
 app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404))
+
+// Must stay last: run_worker_first sends every page here, and this hands it back to the assets layer untouched.
+app.all('*', (c) => (c.env.ASSETS ? c.env.ASSETS.fetch(c.req.raw) : c.notFound()))
 
 /**
  * The headers every response carries, applied in one place for the same reason
