@@ -89,4 +89,53 @@ describe('remote Scout evidence and network boundaries', () => {
   expect(ai.run).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled()
   expect(env.MEDIA!.put).toHaveBeenCalledWith(expect.stringMatching(/^scout-slots\/\d+$/),expect.any(String),expect.objectContaining({onlyIf:{etagDoesNotMatch:'*'}}))
  })
+ it('counts ambiguous_geocode as a rejection instead of a delivery error', async () => {
+  const today = new Date().toISOString().slice(0, 10)
+  const articleText = 'In Nepalganj the classroom reached 39.8 degrees during afternoon lessons. '.repeat(4)
+  class FakeHTMLRewriter {
+   private handlers: { sel: string; h: { text?: (t: { text: string; lastInTextNode: boolean }) => void } }[] = []
+   on(sel: string, h: { text?: (t: { text: string; lastInTextNode: boolean }) => void }) { this.handlers.push({ sel, h }); return this }
+   transform(res: Response) {
+    for (const { sel, h } of this.handlers) {
+     if (sel === 'title') h.text?.({ text: 'School heat', lastInTextNode: true })
+     if (sel === 'article p, main p') h.text?.({ text: articleText, lastInTextNode: true })
+    }
+    return res
+   }
+  }
+  vi.stubGlobal('HTMLRewriter', FakeHTMLRewriter)
+  const rss = `<rss><item><link>https://nepalitimes.com/news/classroom</link><title>School heat</title></item></rss>`
+  const html = `<script type="application/ld+json">${JSON.stringify({ '@type': 'NewsArticle', datePublished: today })}</script><article><p>${articleText}</p></article>`
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+   const u = String(input)
+   if (u.includes('/feed')) return new Response(rss)
+   if (u.includes('nominatim.openstreetmap.org')) return new Response(JSON.stringify([]))
+   return new Response(html)
+  }))
+  const draft = { ...card, problem: 'Classroom heat in Nepalganj.', why_unsolved: '' }
+  const audit = { approved: true, reasons: [], headline_supported: true, body_supported: true, location_supported: true, impact_supported: true, status_supported: true, stage_supported: true }
+  const ai = { run: vi.fn().mockResolvedValueOnce({ response: JSON.stringify(draft) }).mockResolvedValueOnce({ response: JSON.stringify(audit) }) } as unknown as Ai
+  const kv = new Map<string, string>()
+  const cache = {
+   get: vi.fn(async (k: string) => kv.get(k) ?? null),
+   put: vi.fn(async (k: string, v: string) => { kv.set(k, v) }),
+   list: vi.fn(async () => ({ keys: [], list_complete: true })),
+  } as unknown as KVNamespace
+  const db = {
+   prepare: vi.fn((sql: string) => ({
+    bind: vi.fn(() => ({ first: vi.fn(async () => sql.includes('FROM people') ? { id: 'atlas-id' } : null) })),
+   })),
+  } as unknown as D1Database
+  const env = { DB: db, AI: ai, CACHE: cache, MEDIA: { put: vi.fn().mockResolvedValue({ key: 'claim' }) } as unknown as R2Bucket, SCOUT_ENABLED: 'true' }
+  const report = await runScout(env, Date.now(), 'manual', 'nepali-times')
+  expect(report).toMatchObject({ status: 'completed', errors: [], rejected: 1, created: 0 })
+  expect('metrics' in report && report.metrics).toMatchObject({ delivery_errors: 0, rejected: 1, approved: 0 })
+  const sourceRunEntry = [...kv.entries()].find(([k]) => k.startsWith('scout:source-run:'))
+  expect(sourceRunEntry).toBeDefined()
+  const savedRun = JSON.parse(sourceRunEntry![1])
+  expect(savedRun.reasons).toEqual({ ambiguous_geocode: 1 })
+  expect(savedRun.articles).toEqual([{ url: 'https://nepalitimes.com/news/classroom', outcome: 'rejected', reasons: ['ambiguous_geocode'] }])
+  const seenEntry = [...kv.entries()].find(([k]) => k.startsWith('scout:seen:'))
+  expect(seenEntry?.[1]).toBe('rejected')
+ })
 })
