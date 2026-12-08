@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { renderPage } from "./page.mjs";
 import { stampDays } from "./days.mjs";
+import { shouldWatchScoutErrors } from "./scout-watch.mjs";
 
 const run = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -145,7 +146,7 @@ if (scout) {
   if (lastRun?.status === "failed") flag("act", `Last Scout run failed: ${(lastRun.errors ?? []).join("; ") || "no reason given"}`.slice(0, 140), `${lastRun.source_name ?? ""} at ${clock(ranAt)}`);
   if (ranAt && now - ranAt > 7 * HOUR) flag("act", `Scout has not run since ${clock(ranAt)}`, `cron ${scout.schedule} UTC should run every 6 h; npm run tail:prod`);
   if (!scout.last.runs) flag("act", "Scout did not run yesterday", `cron ${scout.schedule} UTC expects 4 runs a day`);
-  if (scout.last.errors) flag("watch", `Scout hit ${scout.last.errors} error${scout.last.errors === 1 ? "" : "s"} in ${scout.last.runs} runs`, `${ERROR_COUNTS.map((k) => [k.replace("_errors", ""), sum(scout.list, (r) => r.counts[k])]).filter(([, x]) => x).map(([k, x]) => `${k} ${x}`).join(", ")} · curl ${ORIGIN}/api/scout/source-runs`);
+  if (shouldWatchScoutErrors(scout.list)) flag("watch", `Scout hit ${scout.last.errors} error${scout.last.errors === 1 ? "" : "s"} in ${scout.last.runs} runs`, `${ERROR_COUNTS.map((k) => [k.replace("_errors", ""), sum(scout.list, (r) => r.counts[k])]).filter(([, x]) => x).map(([k, x]) => `${k} ${x}`).join(", ")} · curl ${ORIGIN}/api/scout/source-runs`);
   if (scout.last.runs && c.threads && !c.threads.value) flag("watch", `Scout checked ${scout.last.checked} articles and added no threads`, scout.reasons.slice(0, 3).map(([k, n]) => `${k.replace(/_/g, " ")} ${n}`).join(", "));
   else if (scout.last.runs && c.threads) flag("ok", `Scout added ${c.threads.value} thread${c.threads.value === 1 ? "" : "s"} in ${scout.last.runs} runs`, `${scout.last.checked} articles checked, ${scout.last.rejected} turned down`);
 }

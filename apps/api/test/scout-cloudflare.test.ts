@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { chooseGeocode, groundQuote, prioritizeEntries, articleDate, auditDraft, draftSchema, evidenceGate, feedLinks, fetchText, runScout, type Draft, type Source } from '../src/scout-cloudflare'
+import { chooseGeocode, draftSource, groundQuote, prioritizeEntries, articleDate, auditDraft, draftSchema, evidenceGate, feedLinks, fetchText, runScout, type Draft, type Source } from '../src/scout-cloudflare'
 const source: Source = { url: 'https://nepalitimes.com/news/classroom', title: 'School heat', date: '2026-09-01', text: 'In Nepalganj the classroom reached 39.8 degrees during afternoon lessons.' }
 const card: Draft = { eligible: true, reason: '', headline: 'Nepalganj pupils sit through 39.8 degrees under a metal roof', body: 'The metal roof traps heat and the school has no electricity.', type: 'problem', stage: 'ideas', place: 'Nepalganj', country: 'Nepal', problem_key: 'classroom-heat', impact: 1, impact_reason: 'One classroom is documented.', severity: 'moderate', status: 'unsolved', status_note: 'No fix deployed at the source date.', confirms: 'the classroom reached 39.8 degrees', tags: ['heat'], image_subject: 'A classroom with a metal roof' }
 afterEach(() => vi.unstubAllGlobals())
@@ -137,5 +137,18 @@ describe('remote Scout evidence and network boundaries', () => {
   expect(savedRun.articles).toEqual([{ url: 'https://nepalitimes.com/news/classroom', outcome: 'rejected', reasons: ['ambiguous_geocode'] }])
   const seenEntry = [...kv.entries()].find(([k]) => k.startsWith('scout:seen:'))
   expect(seenEntry?.[1]).toBe('rejected')
+ })
+ it('trims over-240-char problem and why_unsolved prose instead of throwing a ZodError', async () => {
+  const longProblem = 'Floodwaters in Kathmandu damaged riverside schools and washed out pedestrian bridges used by 400 students every morning. Local municipalities lack the drainage channels and flood barriers needed to keep classrooms open during monsoon season in the valley.'
+  const longWhy = 'Rebuilding budgets are split across three municipal agencies without a single accountable contractor, leaving embankment repairs stalled between fiscal years even though engineering blueprints were approved months ago after the flood swept through the ward'
+  expect(longProblem.length).toBeGreaterThan(240)
+  expect(longWhy.length).toBeGreaterThan(240)
+  const ai = { run: vi.fn().mockResolvedValue({ response: JSON.stringify({ ...card, problem: longProblem, why_unsolved: longWhy }) }) } as unknown as Ai
+  const drafted = await draftSource(ai, source)
+  expect(drafted).not.toBeNull()
+  expect(drafted!.problem.length).toBeLessThanOrEqual(240)
+  expect(drafted!.problem).toBe('Floodwaters in Kathmandu damaged riverside schools and washed out pedestrian bridges used by 400 students every morning.')
+  expect(drafted!.why_unsolved.length).toBeLessThanOrEqual(240)
+  expect(drafted!.why_unsolved.endsWith('...')).toBe(true)
  })
 })

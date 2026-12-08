@@ -218,9 +218,23 @@ export async function auditDraft(ai: Ai, source: Source, card: Draft, budget?: S
   return !audit.approved || audit.reasons.length || auditFields.some(k => audit[k] !== true)
     ? ['content_audit_failed', ...audit.reasons] : []
 }
+function trimProse(value: unknown, max: number): unknown {
+  if (typeof value !== 'string') return value
+  const text = normalize(value)
+  if (text.length <= max) return text
+  const cut = text.slice(0, max)
+  const sentence = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '))
+  if (sentence >= 60) return cut.slice(0, sentence + 1)
+  const word = cut.lastIndexOf(' ', max - 3)
+  return `${(word > 0 ? cut.slice(0, word) : cut.slice(0, max - 3)).replace(/[,;:\s]+$/, '')}...`
+}
 export async function draftSource(ai: Ai, source: Source, budget?: ScoutBudget): Promise<Draft | null> {
   const raw = await ask(ai, WRITER, source, 800, z.toJSONSchema(draftSchema), budget)
   if (raw && typeof raw === 'object' && (raw as { eligible?: unknown }).eligible === false) return null
+  if (raw && typeof raw === 'object') {
+    const o = raw as Record<string, unknown>
+    return draftSchema.parse({ ...o, problem: trimProse(o.problem, 240), why_unsolved: trimProse(o.why_unsolved, 240) })
+  }
   return draftSchema.parse(raw)
 }
 async function hash(s: string): Promise<string> {
