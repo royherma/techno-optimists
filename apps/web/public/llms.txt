@@ -1,0 +1,14 @@
+# Techno Optimists
+
+> Techno Optimists is a global community of people using technology to understand real-world problems, try ideas and build better solutions together. Anyone can share a thread (a Problem, Idea, Experiment or Build), join a thread with research or testing, or improve the open-source site on GitHub. No expertise is needed, and reading needs no account. The site is operated by Techguyver Labs, LLC.
+
+## Key pages
+
+- [Home](https://technooptimists.org/): the front page of threads
+- [Problems](https://technooptimists.org/?type=problem): real-world problem threads
+- [Contribute](https://technooptimists.org/contribute): how it works and how to help
+- [Terms](https://technooptimists.org/terms): who runs the site and the terms of use
+
+## Contact
+
+- Email: roy@techguyverlabs.org
