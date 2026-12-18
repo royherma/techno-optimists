@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { chooseGeocode, draftSource, groundQuote, prioritizeEntries, articleDate, auditDraft, draftSchema, evidenceGate, feedLinks, fetchText, runScout, type Draft, type Source } from '../src/scout-cloudflare'
+import { chooseGeocode, draftSource, groundQuote, prioritizeEntries, articleDate, auditDraft, draftSchema, evidenceGate, feedLinks, fetchText, FEED_MAX_BYTES, runScout, type Draft, type Source } from '../src/scout-cloudflare'
 const source: Source = { url: 'https://nepalitimes.com/news/classroom', title: 'School heat', date: '2026-09-01', text: 'In Nepalganj the classroom reached 39.8 degrees during afternoon lessons.' }
 const card: Draft = { eligible: true, reason: '', headline: 'Nepalganj pupils sit through 39.8 degrees under a metal roof', body: 'The metal roof traps heat and the school has no electricity.', type: 'problem', stage: 'ideas', place: 'Nepalganj', country: 'Nepal', problem_key: 'classroom-heat', impact: 1, impact_reason: 'One classroom is documented.', severity: 'moderate', status: 'unsolved', status_note: 'No fix deployed at the source date.', confirms: 'the classroom reached 39.8 degrees', tags: ['heat'], image_subject: 'A classroom with a metal roof' }
 afterEach(() => vi.unstubAllGlobals())
@@ -47,6 +47,12 @@ describe('remote Scout evidence and network boundaries', () => {
  it('bounds response bodies even without Content-Length', async () => {
   vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('abcdef')))
   await expect(fetchText(source.url,new Set(['nepalitimes.com']),5)).rejects.toThrow('source_too_large')
+ })
+ it('lets feeds grow past the article cap but still bounds them', async () => {
+  vi.stubGlobal('fetch',vi.fn().mockImplementation(async () => new Response('x'.repeat(650_000))))
+  await expect(fetchText(source.url,new Set(['nepalitimes.com']))).rejects.toThrow('source_too_large')
+  expect((await fetchText(source.url,new Set(['nepalitimes.com']),FEED_MAX_BYTES)).length).toBe(650_000)
+  expect(FEED_MAX_BYTES).toBeLessThan(5_000_000)
  })
  it('requires every independent audit field even when approved is true', async () => {
   const verdict = {approved:true,reasons:[],headline_supported:true,body_supported:true,location_supported:true,impact_supported:false,status_supported:true,stage_supported:true}
