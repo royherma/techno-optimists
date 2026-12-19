@@ -10,6 +10,7 @@ import {
 
 type Bindings = Pick<Cloudflare.Env, 'DB'> & Partial<Pick<Cloudflare.Env, 'AI' | 'CACHE' | 'MEDIA'>> & { SCOUT_ENABLED?: string }
 export const SCOUT_CRON = '17 */6 * * *'
+export const FEED_MAX_BYTES = 2_000_000
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast' as const
 const HOSTS = new Set(SCOUT_FEEDS.flatMap(f => f.hosts))
 const SIX_HOURS = 6 * 3600_000
@@ -295,7 +296,7 @@ export async function runScout(env: Bindings, scheduledTime: number, mode: 'sche
     if (!author) throw new Error('scout_author_missing')
     let entries: ReturnType<typeof feedEntries>
     try {
-      entries = prioritizeEntries(feedEntries(await fetchText(feed.url, allowed), allowed))
+      entries = prioritizeEntries(feedEntries(await fetchText(feed.url, allowed, FEED_MAX_BYTES), allowed))
       if (!entries.length) throw new Error('feed_has_no_supported_articles')
     } catch (error) { stats.counts.feed_errors++; throw error }
     for (const entry of entries) {
