@@ -157,7 +157,7 @@ export default function FrontPage({ initial }: { initial: Challenge[] }) {
         </div>
       </div>
     </div>
-    {type === 'all' && <p className="np-front-answer"><strong>What is Techno Optimists?</strong> A global community where people share real-world problems, ideas, experiments and builds as threads, then work together to understand, test and improve solutions using technology. Documenting a fascinating problem with no solution is a complete contribution.</p>}
+    {type === 'all' && <p className="np-front-answer"><strong>What is Techno Optimists?</strong> A global community where people share real-world problems, ideas, experiments and builds as threads, then work together to understand, test and improve solutions using technology. Documenting a fascinating problem with no solution is a complete contribution. Fixing an irrigation system this afternoon counts.</p>}
     {view === 'list'
       ? <div className={`np-news-list ${pending ? '' : 'np-edition-ready'}`} aria-busy={pending}>
           {pending ? Array.from({ length: 8 }, (_, i) => <div key={i} className="np-row np-skeleton" aria-hidden="true">
