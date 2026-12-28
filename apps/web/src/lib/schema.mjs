@@ -25,6 +25,8 @@
  */
 export const ORIGIN = 'https://technooptimists.org'
 
+const ALTERNATE_NAMES = ['Techno-Optimists', 'TechnoOptimists']
+
 const schema = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -32,7 +34,8 @@ const schema = {
       '@type': 'Organization',
       '@id': `${ORIGIN}/#organization`,
       name: 'Techno Optimists',
-      url: ORIGIN,
+      alternateName: ALTERNATE_NAMES,
+      url: `${ORIGIN}/`,
       logo: `${ORIGIN}/icon-192.png`,
       description:
         'A global community of people using technology to understand real-world problems, try ideas and build better solutions together.',
@@ -41,8 +44,9 @@ const schema = {
     {
       '@type': 'WebSite',
       '@id': `${ORIGIN}/#website`,
-      url: ORIGIN,
+      url: `${ORIGIN}/`,
       name: 'Techno Optimists',
+      alternateName: ALTERNATE_NAMES,
       description: 'Find interesting real-world problems and help solve them.',
       publisher: { '@id': `${ORIGIN}/#organization` },
       inLanguage: 'en',

@@ -2,6 +2,7 @@
 .np-front,.np-map-page,.np-challenge { display:flex; flex:1; flex-direction:column; gap:12px; min-height:0; }
 .np-front-tools { display:flex; justify-content:space-between; align-items:center; gap:14px; flex-shrink:0; }
 .np-front-tools h1 { font:italic 18px/1.2 Georgia,serif; }
+.np-front-answer { flex-shrink:0; font:12px/1.4 Georgia,serif; }
 .np-front-tools label { display:flex; align-items:center; gap:8px; }
 .np-front-tools label img { width:16px; height:16px; }
 .np-front-tools input { font:12px system-ui,sans-serif; width:190px; padding:5px 7px; border-bottom:1px solid var(--np-rule); background:transparent; }
